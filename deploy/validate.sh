@@ -1,4 +1,4 @@
- #!/bin/bash
+#!/bin/bash
 set -e
 
 APP_DIR="/opt/techcake-app"
@@ -31,16 +31,31 @@ except Exception:
 ' 2>/dev/null || true)
 
         if [ "$ACTUAL_SHA" = "$EXPECTED_SHA" ]; then
-            echo "Validation successful!"
-            echo "Health response: $RESPONSE"
-            echo "Verified SHA: $ACTUAL_SHA"
-            exit 0
+            DB_VENDOR=$(docker exec techcake-app python -c '
+import os
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "techcake_site.settings")
+import django
+django.setup()
+from django.db import connection
+connection.ensure_connection()
+print(connection.vendor)
+' 2>/dev/null || true)
+
+            if [ "$DB_VENDOR" = "mysql" ]; then
+                echo "Validation successful!"
+                echo "Health response: $RESPONSE"
+                echo "Verified SHA: $ACTUAL_SHA"
+                echo "Verified database engine: $DB_VENDOR"
+                exit 0
+            fi
+
+            echo "Waiting for MySQL connection; detected: ${DB_VENDOR:-unavailable}"
         fi
     fi
 
-    echo "Waiting for health check and SHA verification ($i/30)..."
+    echo "Waiting for health check, SHA and MySQL verification ($i/30)..."
     sleep 5
 done
 
-echo "ERROR: Health check failed or deployed SHA does not match."
+echo "ERROR: Health check, SHA verification or MySQL connection failed."
 exit 1
